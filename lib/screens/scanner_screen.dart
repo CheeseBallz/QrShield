@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../logic/url_analyzer.dart';
 import '../models/scan_result.dart';
+import '../services/history_storage.dart';
+import 'history_screen.dart';
 import 'result_screen.dart';
 
-/// Camera screen that scans QR codes without opening links automatically.
+/// Simulated QR scanner for Chrome testing.
+/// Later, mobile_scanner will replace the text box and call [_handleScannedText].
 class ScannerScreen extends StatefulWidget {
   const ScannerScreen({super.key});
 
@@ -14,101 +16,108 @@ class ScannerScreen extends StatefulWidget {
 }
 
 class _ScannerScreenState extends State<ScannerScreen> {
-  final MobileScannerController _controller = MobileScannerController(
-    formats: const [BarcodeFormat.qrCode],
-  );
-
-  // Prevents opening ResultScreen multiple times for the same QR code frame.
-  bool _isHandlingScan = false;
+  // Reads the text pasted by the user into the input box.
+  final TextEditingController _inputController = TextEditingController();
 
   @override
   void dispose() {
-    _controller.dispose();
+    _inputController.dispose();
     super.dispose();
   }
 
-  Future<void> _onDetect(BarcodeCapture capture) async {
-    if (_isHandlingScan) return;
+  /// Single entry point for scanned text.
+  /// Later, the camera scanner's onDetect callback will call this exact method.
+  Future<void> _handleScannedText(String rawText) async {
+    final String cleaned = rawText.trim();
+    if (cleaned.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please paste a URL or some text first.')),
+      );
+      return;
+    }
 
-    final String? rawValue = capture.barcodes.firstOrNull?.rawValue;
-    if (rawValue == null || rawValue.trim().isEmpty) return;
+    // Run local URL detection and safety checks without opening any link.
+    final ScanResult result = UrlAnalyzer.analyze(cleaned);
 
-    setState(() {
-      _isHandlingScan = true;
-    });
-
-    final ScanResult result = UrlAnalyzer.analyze(rawValue);
+    // Save to in-memory history before showing the result screen.
+    HistoryStorage.instance.addScan(result);
 
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => ResultScreen(result: result),
       ),
     );
-
-    if (!mounted) return;
-    setState(() {
-      _isHandlingScan = false;
-    });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('QRShield'),
+        title: const Text('QRShield (Web Test Mode)'),
         actions: [
-          ValueListenableBuilder<MobileScannerState>(
-            valueListenable: _controller,
-            builder: (context, state, child) {
-              final bool isOn = state.torchState == TorchState.on;
-              return IconButton(
-                tooltip: 'Toggle Flashlight',
-                onPressed: state.torchState == TorchState.unavailable
-                    ? null
-                    : () => _controller.toggleTorch(),
-                icon: Icon(isOn ? Icons.flash_on : Icons.flash_off),
+          IconButton(
+            tooltip: 'Scan History',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (context) => const HistoryScreen(),
+                ),
               );
             },
+            icon: const Icon(Icons.history),
           ),
         ],
       ),
-      body: Stack(
-        children: [
-          MobileScanner(
-            controller: _controller,
-            onDetect: _onDetect,
-          ),
-          // Simple viewfinder guide box in the center of the camera feed
-          Center(
-            child: Container(
-              width: 240,
-              height: 240,
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.white, width: 3),
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
-          ),
-          const Positioned(
-            left: 24,
-            right: 24,
-            bottom: 40,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Colors.black54,
-                borderRadius: BorderRadius.all(Radius.circular(12)),
-              ),
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Text(
-                  'Point your camera at a QR code to inspect it safely.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white, fontSize: 15),
+      body: Center(
+        child: ConstrainedBox(
+          // Keeps the layout neat and readable on wide Chrome browser windows.
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Icon(
+                  Icons.qr_code_2,
+                  size: 72,
+                  color: Colors.teal,
                 ),
-              ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Simulate a QR Scan',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Camera scanning requires a real phone. Paste any URL or plain text below to test QRShield in Chrome.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.black54),
+                ),
+                const SizedBox(height: 24),
+                TextField(
+                  controller: _inputController,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'QR Code Content',
+                    hintText: 'e.g. http://paypa1-login.com/verify or Hello world',
+                    border: OutlineInputBorder(),
+                  ),
+                  // Pressing Enter also triggers the simulated scan.
+                  onSubmitted: _handleScannedText,
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () => _handleScannedText(_inputController.text),
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: const Text('Scan'),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

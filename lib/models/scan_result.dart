@@ -1,9 +1,10 @@
 /// Overall safety category shown to the user.
 enum RiskLevel { safe, suspicious, dangerous }
 
-/// Holds the result of analyzing a scanned QR code.
+/// Holds the result of analyzing one scanned QR code.
 class ScanResult {
   const ScanResult({
+    required this.id,
     required this.rawText,
     required this.isUrl,
     this.url,
@@ -11,12 +12,16 @@ class ScanResult {
     required this.rating,
     required this.riskLevel,
     required this.reasons,
+    required this.scannedAt,
   });
 
-  /// Exact text decoded from the QR code.
+  /// Simple unique ID used to delete an item from history.
+  final int id;
+
+  /// Exact text from the QR code (or pasted into the test box).
   final String rawText;
 
-  /// True when the QR code contains a web link; false for plain text.
+  /// True when a web link was found; false when it is just plain text.
   final bool isUrl;
 
   /// Extracted URL when [isUrl] is true, otherwise null.
@@ -33,4 +38,7 @@ class ScanResult {
 
   /// Plain-language explanations for each safety check that failed.
   final List<String> reasons;
+
+  /// Local date and time when this scan happened.
+  final DateTime scannedAt;
 }

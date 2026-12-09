@@ -1,7 +1,10 @@
 import '../models/scan_result.dart';
 
-/// Analyzes raw QR code text, detects URLs, and runs local safety checks.
+/// Analyzes QR code text, detects URLs, and runs local safety checks.
 class UrlAnalyzer {
+  static int _nextId = 1;
+
+  // Common link shorteners that hide the real destination website.
   static const List<String> _urlShorteners = [
     'bit.ly',
     'tinyurl.com',
@@ -16,6 +19,7 @@ class UrlAnalyzer {
     'cutt.ly',
   ];
 
+  // Popular brands often copied by phishing sites, paired with real domains.
   static const Map<String, List<String>> _brandDomains = {
     'google': ['google.com', 'youtube.com', 'gmail.com'],
     'paypal': ['paypal.com'],
@@ -27,6 +31,7 @@ class UrlAnalyzer {
     'netflix': ['netflix.com'],
   };
 
+  // Words commonly found in scam or credential-stealing links.
   static const List<String> _suspiciousKeywords = [
     'login',
     'verify',
@@ -45,23 +50,28 @@ class UrlAnalyzer {
 
   /// Scans [rawText] for a URL and returns a [ScanResult] with local checks.
   static ScanResult analyze(String rawText) {
+    final int id = _nextId++;
+    final DateTime now = DateTime.now();
     final String? detectedUrl = extractUrl(rawText);
 
     // If no URL is found, treat the QR code as harmless plain text.
     if (detectedUrl == null) {
       return ScanResult(
+        id: id,
         rawText: rawText,
         isUrl: false,
         score: 0,
         rating: 0,
         riskLevel: RiskLevel.safe,
         reasons: const [],
+        scannedAt: now,
       );
     }
 
     final Uri? uri = Uri.tryParse(detectedUrl);
     if (uri == null || uri.host.isEmpty) {
       return ScanResult(
+        id: id,
         rawText: rawText,
         isUrl: true,
         url: detectedUrl,
@@ -69,6 +79,7 @@ class UrlAnalyzer {
         rating: 4,
         riskLevel: RiskLevel.suspicious,
         reasons: const ['Link format looks malformed or unusual.'],
+        scannedAt: now,
       );
     }
 
@@ -130,10 +141,12 @@ class UrlAnalyzer {
       );
     }
 
+    // Cap score at 100 and convert it to a 0-10 rating.
     final int cappedScore = score.clamp(0, 100);
     final int rating = (cappedScore / 10).round().clamp(0, 10);
 
     return ScanResult(
+      id: id,
       rawText: rawText,
       isUrl: true,
       url: detectedUrl,
@@ -141,6 +154,7 @@ class UrlAnalyzer {
       rating: rating,
       riskLevel: _verdictForRating(rating),
       reasons: reasons,
+      scannedAt: now,
     );
   }
 
@@ -163,7 +177,7 @@ class UrlAnalyzer {
       }
     }
 
-    // Also detect bare domains (e.g. "bit.ly/abc") when the QR text has no spaces.
+    // Also detect bare domains (e.g. "bit.ly/abc") when there are no spaces.
     if (!trimmed.contains(RegExp(r'\s'))) {
       final RegExp bareDomainPattern = RegExp(
         r'^[a-z0-9-]+(\.[a-z0-9-]+)+([/:?#][^\s]*)?$',
